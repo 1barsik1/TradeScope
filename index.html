@@ -44,7 +44,7 @@ function drawOverlay(){
     }else{let ex=x2,ey=y2;if(d.type==='ray'&&x2!==x1){const slope=(y2-y1)/(x2-x1);ex=w-56;ey=y1+slope*(ex-x1)}ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(ex,ey);ctx.stroke()}
    }
   }else if(d.type==='vp'&&d.bins?.length){
-   const x1=tx(d.a.time),x2=tx(d.b.time),anchor=x2===null?w-180:x2,span=x1!==null&&x2!==null?Math.abs(x2-x1):180,maxWidth=Math.max(80,Math.min(220,span*.72)),max=Math.max(...d.bins.map(b=>b.volume),1);
+   const x1=tx(d.a.time),x2=tx(d.b.time),anchor=x1!==null&&x2!==null?Math.max(x1,x2):(x2===null?w-180:x2),span=x1!==null&&x2!==null?Math.abs(x2-x1):180,maxWidth=Math.max(80,Math.min(220,span*.72)),max=Math.max(...d.bins.map(b=>b.volume),1);
    const ys=[];d.bins.forEach(bin=>{const y1=py(bin.high),y2=py(bin.low);if(y1===null||y2===null)return;ys.push(y1,y2);const bw=bin.volume/max*maxWidth;ctx.fillStyle=bin.poc?'#f2b84bcc':'#4b9edbaa';ctx.fillRect(anchor-bw,y1,Math.max(2,bw),Math.max(1,y2-y1))});
    if(x1!==null&&x2!==null&&ys.length){ctx.strokeStyle='#e6b85c';ctx.setLineDash([3,4]);ctx.lineWidth=1;ctx.strokeRect(Math.min(x1,x2),Math.min(...ys),Math.max(1,Math.abs(x2-x1)),Math.max(1,Math.max(...ys)-Math.min(...ys)))}
    ctx.fillStyle='#f2b84b';ctx.font='11px system-ui';ctx.fillText('Fixed VP · '+candles.filter(c=>c.time>=Math.min(d.a.time,d.b.time)&&c.time<=Math.max(d.a.time,d.b.time)).length+' bars',Math.max(paneOffset()+4,anchor-maxWidth),14)
