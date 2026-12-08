@@ -44,9 +44,10 @@ function drawOverlay(){
     }else{let ex=x2,ey=y2;if(d.type==='ray'&&x2!==x1){const slope=(y2-y1)/(x2-x1);ex=w-56;ey=y1+slope*(ex-x1)}ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(ex,ey);ctx.stroke()}
    }
   }else if(d.type==='vp'&&d.bins?.length){
-   const anchor=tx(d.b.time),left=anchor===null?w-190:anchor,max=Math.max(...d.bins.map(b=>b.volume),1);
-   d.bins.forEach(bin=>{const y1=py(bin.high),y2=py(bin.low);if(y1===null||y2===null)return;const bw=bin.volume/max*145;ctx.fillStyle=bin.poc?'#f2b84b99':'#4b9edb88';ctx.fillRect(left-bw,y1,Math.max(1,bw),Math.max(1,y2-y1))});
-   ctx.fillStyle='#f2b84b';ctx.font='11px system-ui';ctx.fillText('Fixed VP · approx.',Math.max(paneOffset()+4,left-145),14)
+   const x1=tx(d.a.time),x2=tx(d.b.time),anchor=x2===null?w-180:x2,span=x1!==null&&x2!==null?Math.abs(x2-x1):180,maxWidth=Math.max(80,Math.min(220,span*.72)),max=Math.max(...d.bins.map(b=>b.volume),1);
+   const ys=[];d.bins.forEach(bin=>{const y1=py(bin.high),y2=py(bin.low);if(y1===null||y2===null)return;ys.push(y1,y2);const bw=bin.volume/max*maxWidth;ctx.fillStyle=bin.poc?'#f2b84bcc':'#4b9edbaa';ctx.fillRect(anchor-bw,y1,Math.max(2,bw),Math.max(1,y2-y1))});
+   if(x1!==null&&x2!==null&&ys.length){ctx.strokeStyle='#e6b85c';ctx.setLineDash([3,4]);ctx.lineWidth=1;ctx.strokeRect(Math.min(x1,x2),Math.min(...ys),Math.max(1,Math.abs(x2-x1)),Math.max(1,Math.max(...ys)-Math.min(...ys)))}
+   ctx.fillStyle='#f2b84b';ctx.font='11px system-ui';ctx.fillText('Fixed VP · '+candles.filter(c=>c.time>=Math.min(d.a.time,d.b.time)&&c.time<=Math.max(d.a.time,d.b.time)).length+' bars',Math.max(paneOffset()+4,anchor-maxWidth),14)
   }else if((d.type==='long'||d.type==='short')&&d.a&&d.b&&d.c){
    const x1=tx(d.a.time),x2=tx(d.c.time),entry=py(d.a.price),stop=py(d.b.price),target=py(d.c.price);
    if([x1,x2,entry,stop,target].every(v=>v!==null)){
@@ -89,11 +90,27 @@ function startDrag(e){
  if(p.paneX<0||p.paneX>chart.timeScale().width()||p.y<0||p.y>$('chart').clientHeight-26)return;
  if(tool){drawingGesture={start:{time:p.time,price:p.price},current:{time:p.time,price:p.price},tool};previewDrawing=null;$('chart').setPointerCapture(e.pointerId);$('chart').classList.add('dragging');e.preventDefault();e.stopImmediatePropagation();return}
  const idx=nearestDrawing(p.x,p.y);if(idx<0)return;
- selectedDrawing=idx;const d=drawings[idx];if(d.locked){syncDrawingControls();$('hint').textContent='Объект заблокирован — сначала разблокируй его';drawOverlay();e.preventDefault();e.stopImmediatePropagation();return}
- let part='both';if(d.type==='hline')part='price';else if(d.type==='vline')part='time';else if(d.a&&d.b){const pts=[['a',d.a],['b',d.b],...(d.c?[['c',d.c]]:[])].map(([k,v])=>({k,dist:Math.hypot((chartX(v.time)??1e9)-p.x,(candleSeries.priceToCoordinate(v.price)??1e9)-p.y)})).sort((a,b)=>a.dist-b.dist);if(pts[0]?.dist<13)part=pts[0].k}
- dragState={index:idx,part,start:{time:p.time,price:p.price},original:JSON.parse(JSON.stringify(d))};$('chart').setPointerCapture(e.pointerId);$('chart').classList.add('dragging');syncDrawingControls();drawOverlay();e.preventDefault();e.stopImmediatePropagation()
+ selectedDrawing=idx;
+ if(e.ctrlKey||e.metaKey){copyBuffer=JSON.parse(JSON.stringify(drawings[idx]));duplicateSelected();selectedDrawing=drawings.length-1}
+ const d=drawings[selectedDrawing];
+ if(d.locked){syncDrawingControls();$('hint').textContent='Объект заблокирован — сначала разблокируй его';drawOverlay();e.preventDefault();e.stopImmediatePropagation();return}
+ let part='both';
+ if(d.type==='hline')part='price';else if(d.type==='vline')part='time';
+ else if(d.a&&d.b){const pts=[['a',d.a],['b',d.b],...(d.c?[['c',d.c]]:[])].map(([k,v])=>({k,dist:Math.hypot((chartX(v.time)??1e9)-p.x,(candleSeries.priceToCoordinate(v.price)??1e9)-p.y)})).sort((a,b)=>a.dist-b.dist);if(pts[0]?.dist<15)part=pts[0].k}
+ dragState={index:selectedDrawing,part,start:{time:p.time,price:p.price},original:JSON.parse(JSON.stringify(d))};
+ $('chart').setPointerCapture(e.pointerId);$('chart').classList.add('dragging');syncDrawingControls();drawOverlay();e.preventDefault();e.stopImmediatePropagation()
 }
-function rebuildProfile(d){if(d.type!=='vp')return;const lo=Math.min(d.a.time,d.b.time),hiT=Math.max(d.a.time,d.b.time),rows=candles.filter(c=>c.time>=lo&&c.time<=hiT);if(!rows.length)return;const min=Math.min(...rows.map(c=>c.low)),max=Math.max(...rows.map(c=>c.high)),n=32,step=(max-min)/n||Math.max(min*.0001,.000001),bins=Array.from({length:n},(_,i)=>({low:min+i*step,high:min+(i+1)*step,volume:0,poc:false}));rows.forEach(c=>{const a=Math.max(0,Math.floor((c.low-min)/step)),b=Math.min(n-1,Math.floor((c.high-min)/step)),count=Math.max(1,b-a+1);for(let i=a;i<=b;i++)bins[i].volume+=c.volume/count});const poc=bins.reduce((m,b,i)=>b.volume>bins[m].volume?i:m,0);bins[poc].poc=true;d.bins=bins}function buildVP(a,b){const lo=Math.min(a.time,b.time),hiT=Math.max(a.time,b.time),rows=candles.filter(c=>c.time>=lo&&c.time<=hiT);if(!rows.length)return null;const min=Math.min(...rows.map(c=>c.low)),max=Math.max(...rows.map(c=>c.high)),n=40,step=(max-min)/n||Math.max(min*.0001,.000001),bins=Array.from({length:n},(_,i)=>({low:min+i*step,high:min+(i+1)*step,volume:0,poc:false}));rows.forEach(c=>{const from=Math.max(0,Math.floor((c.low-min)/step)),to=Math.min(n-1,Math.floor((c.high-min)/step)),count=Math.max(1,to-from+1);for(let i=from;i<=to;i++)bins[i].volume+=c.volume/count});const poc=bins.reduce((m,b,i)=>b.volume>bins[m].volume?i:m,0);bins[poc].poc=true;return bins}function moveDrag(e){
+function rebuildProfile(d){
+ if(d.type!=='vp')return;
+ const lo=Math.min(d.a.time,d.b.time),hiT=Math.max(d.a.time,d.b.time),rows=candles.filter(c=>c.time>=lo&&c.time<=hiT);
+ if(!rows.length)return;
+ const min=Math.min(...rows.map(c=>c.low)),max=Math.max(...rows.map(c=>c.high)),n=48,step=(max-min)/n||Math.max(min*.0001,.000001);
+ const bins=Array.from({length:n},(_,i)=>({low:min+i*step,high:min+(i+1)*step,volume:0,poc:false}));
+ rows.forEach(c=>{const from=Math.max(0,Math.floor((c.low-min)/step)),to=Math.min(n-1,Math.floor((c.high-min)/step)),count=Math.max(1,to-from+1);for(let i=from;i<=to;i++)bins[i].volume+=c.volume/count});
+ bins[bins.reduce((m,b,i)=>b.volume>bins[m].volume?i:m,0)].poc=true;d.bins=bins
+}
+function buildVP(a,b){const lo=Math.min(a.time,b.time),hiT=Math.max(a.time,b.time),rows=candles.filter(c=>c.time>=lo&&c.time<=hiT);if(!rows.length)return null;const min=Math.min(...rows.map(c=>c.low)),max=Math.max(...rows.map(c=>c.high)),n=48,step=(max-min)/n||Math.max(min*.0001,.000001),bins=Array.from({length:n},(_,i)=>({low:min+i*step,high:min+(i+1)*step,volume:0,poc:false}));rows.forEach(c=>{const from=Math.max(0,Math.floor((c.low-min)/step)),to=Math.min(n-1,Math.floor((c.high-min)/step)),count=Math.max(1,to-from+1);for(let i=from;i<=to;i++)bins[i].volume+=c.volume/count});bins[bins.reduce((m,b,i)=>b.volume>bins[m].volume?i:m,0)].poc=true;return bins}
+function moveDrag(e){
  if(!drawingGesture&&!dragState)return;
  const p=pointFromPointer(e);if(p.time===null||p.price===null)return;
  if(drawingGesture){drawingGesture.current={time:p.time,price:p.price};const a=drawingGesture.start,b=drawingGesture.current,t=drawingGesture.tool;
@@ -109,12 +126,15 @@ function rebuildProfile(d){if(d.type!=='vp')return;const lo=Math.min(d.a.time,d.
  if(d.type==='vp')rebuildProfile(d);drawOverlay();e.preventDefault();e.stopImmediatePropagation()
 }
 function endDrag(e){
- if(drawingGesture){moveDrag(e);const g=drawingGesture;drawingGesture=null;$('chart').classList.remove('dragging');const a=g.start,b=g.current,t=g.tool;let d=null;
+ if(drawingGesture){
+  const g=drawingGesture,p=pointFromPointer(e);if(p.time!==null&&p.price!==null)g.current={time:p.time,price:p.price};
+  drawingGesture=null;$('chart').classList.remove('dragging');const a=g.start,b=g.current,t=g.tool;let d=null;
   if(t==='hline')d={type:t,symbol,price:a.price};else if(t==='vline')d={type:t,symbol,time:a.time};
   else if(t==='vp'){const bins=buildVP(a,b);if(bins)d={type:t,symbol,a,b,bins}}
-  else if(t==='long'||t==='short'){const reward=Math.abs(b.price-a.price),stop=a.price+(t==='long'?-reward:reward);d={type:t,symbol,a,b:{time:a.time,price:stop},c:b}}
+  else if(t==='long'||t==='short'){const move=Math.abs(b.price-a.price),reward=Math.max(a.price*.001,move),stop=a.price+(t==='long'?-reward:reward),step=candles[1]?.time-candles[0]?.time||60,endTime=b.time===a.time?a.time+step*8:b.time;d={type:t,symbol,a,b:{time:a.time,price:stop},c:{time:endTime,price:b.price}}}
   else{const x1=chartX(a.time),x2=chartX(b.time),y1=candleSeries.priceToCoordinate(a.price),y2=candleSeries.priceToCoordinate(b.price);if([x1,x2,y1,y2].every(v=>v!==null)&&Math.hypot(x2-x1,y2-y1)>3)d={type:t,symbol,a,b}}
-  previewDrawing=null;if(d){drawings.push(d);selectedDrawing=drawings.length-1;tool=null;first=null;document.querySelectorAll('[data-tool]').forEach(x=>x.classList.remove('active'));setEditMode(true);historyCommit();syncDrawingControls();$('hint').textContent='Объект создан — перетаскивай его или его точки'}drawOverlay();e.preventDefault();e.stopImmediatePropagation();return
+  previewDrawing=null;if(d){drawings.push(d);selectedDrawing=drawings.length-1;tool=null;first=null;window.positionDraft=null;document.querySelectorAll('[data-tool]').forEach(x=>x.classList.remove('active'));setEditMode(true);historyCommit();syncDrawingControls();$('hint').textContent='Объект создан — точки Entry, Stop и Target можно менять отдельно'}
+  drawOverlay();e.preventDefault();e.stopImmediatePropagation();return
  }
  if(!dragState)return;dragState=null;$('chart').classList.remove('dragging');historyCommit();$('hint').textContent='Положение объекта обновлено';drawOverlay();e.preventDefault();e.stopImmediatePropagation()
 }
