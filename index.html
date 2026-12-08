@@ -85,7 +85,7 @@ function exportDrawings(){const payload={app:'TradeScope',version:'0.9',exported
 }
 function pointFromPointer(e){const rect=$('chart').getBoundingClientRect(),x=e.clientX-rect.left,y=e.clientY-rect.top,paneX=x-paneOffset();return {x,y,paneX,time:chart.timeScale().coordinateToTime(paneX),price:candleSeries.coordinateToPrice(y)}}
 function startDrag(e){
- if(!tool&&!editMode)return;
+ if(!tool&&!editMode&&!e.ctrlKey&&!e.metaKey)return;
  const p=pointFromPointer(e);if(p.time===null||p.price===null)return;
  if(p.paneX<0||p.paneX>chart.timeScale().width()||p.y<0||p.y>$('chart').clientHeight-26)return;
  if(tool){drawingGesture={start:{time:p.time,price:p.price},current:{time:p.time,price:p.price},tool};previewDrawing=null;$('chart').setPointerCapture(e.pointerId);$('chart').classList.add('dragging');e.preventDefault();e.stopImmediatePropagation();return}
