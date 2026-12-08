@@ -1,0 +1,18 @@
+{
+  "name": "TradeScope — графический терминал",
+  "short_name": "TradeScope",
+  "description": "Графики и технический анализ рынков",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#080d14",
+  "theme_color": "#0c141f",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
