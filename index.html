@@ -88,7 +88,7 @@ function startDrag(e){
  if(!tool&&!editMode&&!e.ctrlKey&&!e.metaKey)return;
  const p=pointFromPointer(e);if(p.time===null||p.price===null)return;
  if(p.paneX<0||p.paneX>chart.timeScale().width()||p.y<0||p.y>$('chart').clientHeight-26)return;
- if(tool){drawingGesture={start:{time:p.time,price:p.price},current:{time:p.time,price:p.price},tool};previewDrawing=null;$('chart').setPointerCapture(e.pointerId);$('chart').classList.add('dragging');e.preventDefault();e.stopImmediatePropagation();return}
+ if(tool){drawingGesture={start:{time:p.time,price:p.price},startPixel:{x:p.paneX,y:p.y},current:{time:p.time,price:p.price},tool};previewDrawing=null;$('chart').setPointerCapture(e.pointerId);$('chart').classList.add('dragging');e.preventDefault();e.stopImmediatePropagation();return}
  const idx=nearestDrawing(p.x,p.y);if(idx<0)return;
  selectedDrawing=idx;
  if(e.ctrlKey||e.metaKey){copyBuffer=JSON.parse(JSON.stringify(drawings[idx]));duplicateSelected();selectedDrawing=drawings.length-1}
@@ -112,8 +112,8 @@ function rebuildProfile(d){
 function buildVP(a,b){const lo=Math.min(a.time,b.time),hiT=Math.max(a.time,b.time),rows=candles.filter(c=>c.time>=lo&&c.time<=hiT);if(!rows.length)return null;const min=Math.min(...rows.map(c=>c.low)),max=Math.max(...rows.map(c=>c.high)),n=48,step=(max-min)/n||Math.max(min*.0001,.000001),bins=Array.from({length:n},(_,i)=>({low:min+i*step,high:min+(i+1)*step,volume:0,poc:false}));rows.forEach(c=>{const from=Math.max(0,Math.floor((c.low-min)/step)),to=Math.min(n-1,Math.floor((c.high-min)/step)),count=Math.max(1,to-from+1);for(let i=from;i<=to;i++)bins[i].volume+=c.volume/count});bins[bins.reduce((m,b,i)=>b.volume>bins[m].volume?i:m,0)].poc=true;return bins}
 function moveDrag(e){
  if(!drawingGesture&&!dragState)return;
- const p=pointFromPointer(e);if(p.time===null||p.price===null)return;
- if(drawingGesture){drawingGesture.current={time:p.time,price:p.price};const a=drawingGesture.start,b=drawingGesture.current,t=drawingGesture.tool;
+ let p=pointFromPointer(e);if(p.time===null||p.price===null)return;
+ if(drawingGesture){if(e.shiftKey&&['trend','ray'].includes(drawingGesture.tool)){const dx=p.paneX-drawingGesture.startPixel.x,dy=p.y-drawingGesture.startPixel.y;if(Math.abs(dx)>=Math.abs(dy)){p.y=drawingGesture.startPixel.y;p.price=candleSeries.coordinateToPrice(p.y)}else{p.paneX=drawingGesture.startPixel.x;p.time=chart.timeScale().coordinateToTime(p.paneX)}}if(p.time===null||p.price===null)return;drawingGesture.current={time:p.time,price:p.price};const a=drawingGesture.start,b=drawingGesture.current,t=drawingGesture.tool;
   if(t==='hline')previewDrawing={type:'hline',symbol,price:a.price,preview:true};
   else if(t==='vline')previewDrawing={type:'vline',symbol,time:a.time,preview:true};
   else if(t==='vp')previewDrawing={type:'vp',symbol,a,b,bins:buildVP(a,b)||[],preview:true};
@@ -127,7 +127,7 @@ function moveDrag(e){
 }
 function endDrag(e){
  if(drawingGesture){
-  const g=drawingGesture,p=pointFromPointer(e);if(p.time!==null&&p.price!==null)g.current={time:p.time,price:p.price};
+  const g=drawingGesture;let p=pointFromPointer(e);if(e.shiftKey&&['trend','ray'].includes(g.tool)){const dx=p.paneX-g.startPixel.x,dy=p.y-g.startPixel.y;if(Math.abs(dx)>=Math.abs(dy)){p.y=g.startPixel.y;p.price=candleSeries.coordinateToPrice(p.y)}else{p.paneX=g.startPixel.x;p.time=chart.timeScale().coordinateToTime(p.paneX)}}if(p.time!==null&&p.price!==null)g.current={time:p.time,price:p.price};
   drawingGesture=null;$('chart').classList.remove('dragging');const a=g.start,b=g.current,t=g.tool;let d=null;
   if(t==='hline')d={type:t,symbol,price:a.price};else if(t==='vline')d={type:t,symbol,time:a.time};
   else if(t==='vp'){const bins=buildVP(a,b);if(bins)d={type:t,symbol,a,b,bins}}
